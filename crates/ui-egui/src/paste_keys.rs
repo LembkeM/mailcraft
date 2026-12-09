@@ -14,7 +14,10 @@
 //! doesn't call for a window of its own that is shown immediately, so those do it in
 //! `windows`): a paste reads the text from the system clipboard (winit's data device) and, when there
 //! is none but there is a picture, sends an empty paste, which a message being written answers by
-//! asking the clipboard for the picture (`RichClipboard::image`). Nothing else changes.
+//! asking the clipboard for the picture (`RichClipboard::image`). Shift+Insert, Ctrl+Insert and
+//! Shift+Delete are paste, copy and cut here too (#2320): the window layer knows them on Windows
+//! only, so on Linux and the BSDs the keys are turned into events whatever the display server is
+//! (under X11 the window layer's own shortcuts stay on and these three are all that comes through).
 
 use egui::{Event, Key};
 
@@ -32,6 +35,11 @@ enum Shortcut {
     Paste,
 }
 
+/// Whether `held` is the one modifier down: Shift+Insert is a paste, Ctrl+Shift+Insert is not.
+fn alone(modifiers: egui::Modifiers, held: bool) -> bool {
+    held && [modifiers.shift, modifiers.ctrl, modifiers.alt, modifiers.mac_cmd].iter().filter(|down| **down).count() == 1
+}
+
 fn shortcut(key: Key, modifiers: egui::Modifiers) -> Option<Shortcut> {
     match key {
         Key::Cut => Some(Shortcut::Cut),
@@ -40,6 +48,11 @@ fn shortcut(key: Key, modifiers: egui::Modifiers) -> Option<Shortcut> {
         Key::X if modifiers.command_only() => Some(Shortcut::Cut),
         Key::C if modifiers.command_only() => Some(Shortcut::Copy),
         Key::V if modifiers.command_only() => Some(Shortcut::Paste),
+        // The older chords of the same three, as other Linux programs have them (#2320): the
+        // window layer knows them on Windows only.
+        Key::Insert if alone(modifiers, modifiers.shift) => Some(Shortcut::Paste),
+        Key::Insert if alone(modifiers, modifiers.ctrl) => Some(Shortcut::Copy),
+        Key::Delete if alone(modifiers, modifiers.shift) => Some(Shortcut::Cut),
         _ => None,
     }
 }

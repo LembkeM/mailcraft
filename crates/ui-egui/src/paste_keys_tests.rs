@@ -82,6 +82,45 @@ fn linux_control_chords_translate_to_clipboard_events() {
 }
 
 #[test]
+fn shift_insert_pastes_ctrl_insert_copies_and_shift_delete_cuts() {
+    let board = Board { text: Some("a\r\nb"), picture: false };
+    let out = run(vec![press(Key::Insert, Modifiers::SHIFT)], &board);
+    assert!(matches!(out.as_slice(), [Event::Paste(t)] if t == "a\nb"));
+    let out = run(vec![press(Key::Insert, Modifiers::CTRL), press(Key::Delete, Modifiers::SHIFT)], &board);
+    assert!(matches!(out.as_slice(), [Event::Copy, Event::Cut]));
+    // As on Linux's other programs, with Ctrl held as a command too.
+    let control = Modifiers::CTRL | Modifiers::COMMAND;
+    assert!(matches!(run(vec![press(Key::Insert, control)], &board).as_slice(), [Event::Copy]));
+}
+
+#[test]
+fn shift_insert_with_only_a_picture_sends_an_empty_paste_and_with_nothing_sends_nothing() {
+    let board = Board { text: None, picture: true };
+    assert!(matches!(run(vec![press(Key::Insert, Modifiers::SHIFT)], &board).as_slice(), [Event::Paste(t)] if t.is_empty()));
+    let board = Board { text: None, picture: false };
+    assert!(run(vec![press(Key::Insert, Modifiers::SHIFT)], &board).is_empty());
+}
+
+#[test]
+fn the_old_chords_need_their_one_modifier_and_nothing_else() {
+    let board = Board { text: Some("x"), picture: false };
+    let keys = [
+        press(Key::Insert, Modifiers::NONE),
+        press(Key::Insert, Modifiers::SHIFT | Modifiers::CTRL),
+        press(Key::Insert, Modifiers::SHIFT | Modifiers::ALT),
+        press(Key::Insert, Modifiers::ALT),
+        press(Key::Delete, Modifiers::NONE),
+        press(Key::Delete, Modifiers::CTRL),
+        press(Key::Delete, Modifiers::SHIFT | Modifiers::CTRL),
+    ];
+    let out = run(keys.to_vec(), &board);
+    assert_eq!(out.len(), keys.len());
+    assert!(out.iter().all(|e| matches!(e, Event::Key { .. })), "none of them is a clipboard event");
+    let release = Event::Key { key: Key::Insert, physical_key: None, pressed: false, repeat: false, modifiers: Modifiers::SHIFT };
+    assert!(matches!(run(vec![release], &board).as_slice(), [Event::Key { pressed: false, .. }]));
+}
+
+#[test]
 fn other_keys_and_other_modifiers_pass_through() {
     let board = Board { text: Some("x"), picture: false };
     let shifted = Modifiers { shift: true, ..Modifiers::COMMAND };
