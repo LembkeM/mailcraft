@@ -15140,8 +15140,8 @@ msgstr "Prejeto med"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "Prejeto med sprejme en ali dva dneva (LLLL-MM-DD), prej zgodnejšega."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "Prejeto med sprejme en ali dva dneva, prej zgodnejšega."
 
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
@@ -24016,8 +24016,9 @@ msgstr "Uporabi {address}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Use {format}"
-msgstr ""
+msgstr "Uporabite {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -31933,6 +31934,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "Prejeto med sprejme en ali dva dneva (LLLL-MM-DD), prej zgodnejšega."
 
 #, fuzzy
 #~ msgid "Use YYYY-MM-DD"

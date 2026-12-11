@@ -261,6 +261,10 @@ pub(crate) enum Verdict {
 /// What the forms share: labelled rows, text, date and time fields, chips, the buttons at the
 /// bottom, and the list of fields that changed. Other dialogs of the window may build on it.
 pub(crate) mod kit {
+    /// The most characters a numeric date field takes: the longest order (`2026. 12. 30.`, 13 of
+    /// them in Hungarian) with room to spare, so a day typed over a selection is never cut short.
+    pub(crate) const NUMERIC_FIELD_LIMIT: usize = 16;
+
     use std::fmt::Debug;
     use std::hash::Hash;
 
@@ -534,7 +538,7 @@ pub(crate) mod kit {
                 egui::TextEdit::singleline(&mut shown)
                     .id(id)
                     .desired_width(100.0)
-                    .char_limit(12)
+                    .char_limit(NUMERIC_FIELD_LIMIT)
                     .hint_text(egui::RichText::new(crate::dates::numeric_hint()).size(10.5)),
             );
             if resp.changed() {
@@ -4868,7 +4872,7 @@ pub(crate) mod rules {
                         && (from.is_some() || to.is_some())
                         && from.zip(to).is_none_or(|(f, t)| f <= t);
                     if !days {
-                        return Some(tl!("Received between takes one day or two (YYYY-MM-DD), the earlier first."));
+                        return Some(tl!("Received between takes one day or two, the earlier first."));
                     }
                     true
                 }

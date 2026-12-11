@@ -15110,8 +15110,8 @@ msgstr "Primit între"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "„Primit între” primește una sau două zile (AAAA-LL-ZZ), mai întâi cea mai veche."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "„Primit între” primește una sau două zile, mai întâi cea mai veche."
 
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
@@ -23956,8 +23956,9 @@ msgstr "Folosiți {address}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Use {format}"
-msgstr ""
+msgstr "Folosiți {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -31721,6 +31722,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "„Primit între” primește una sau două zile (AAAA-LL-ZZ), mai întâi cea mai veche."
 
 #, fuzzy
 #~ msgid "Use YYYY-MM-DD"

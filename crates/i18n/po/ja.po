@@ -15062,8 +15062,8 @@ msgstr "受信日時の範囲"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "「受信日時の範囲」には 1 日または 2 日 (YYYY-MM-DD) を指定し、早い方を先に書きます。"
+msgid "Received between takes one day or two, the earlier first."
+msgstr "「受信日時の範囲」には 1 日または 2 日を指定し、早い方を先に書きます。"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
@@ -23848,8 +23848,9 @@ msgstr "{address}を使用"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Use {format}"
-msgstr ""
+msgstr "{format} を使用"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -31315,6 +31316,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "「受信日時の範囲」には 1 日または 2 日 (YYYY-MM-DD) を指定し、早い方を先に書きます。"
 
 #, fuzzy
 #~ msgid "Use YYYY-MM-DD"

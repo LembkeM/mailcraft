@@ -15090,8 +15090,8 @@ msgstr "Alınma tarih aralığı"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "Alınma tarih aralığı bir veya iki tarih (YYYY-AA-GG) alır, önce eski tarih yazılır."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "Alınma tarih aralığı bir veya iki tarih alır, önce eski tarih yazılır."
 
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
@@ -31525,6 +31525,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "Alınma tarih aralığı bir veya iki tarih (YYYY-AA-GG) alır, önce eski tarih yazılır."
 
 #, fuzzy
 #~ msgid "Use YYYY-MM-DD"

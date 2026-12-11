@@ -15055,8 +15055,8 @@ msgstr "接收时间介于"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "“接收时间介于”需要一个或两个日期（YYYY-MM-DD），较早的在前。"
+msgid "Received between takes one day or two, the earlier first."
+msgstr "“接收时间介于”需要一个或两个日期，较早的在前。"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
@@ -23837,8 +23837,9 @@ msgstr "使用 {address}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Use {format}"
-msgstr ""
+msgstr "使用 {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -31310,6 +31311,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "“接收时间介于”需要一个或两个日期（YYYY-MM-DD），较早的在前。"
 
 #, fuzzy
 #~ msgid "Use YYYY-MM-DD"

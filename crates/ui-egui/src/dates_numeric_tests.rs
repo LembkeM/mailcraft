@@ -103,3 +103,14 @@ fn a_birthday_that_is_no_day_is_not_kept_as_one() {
     assert_ne!(birthday(&h), "2026-12-31");
     assert!(Date::parse_iso(&birthday(&h)).is_none(), "{}", birthday(&h));
 }
+
+#[test]
+fn the_longest_numeric_date_fits_the_field() {
+    // Hungarian writes `2026. 12. 30.`, 13 characters: a field that takes 12 cut the day typed
+    // over a selection short, and a `1` was saved as 1 December (#2517, review).
+    let hungarian = mailcraft_i18n::Lang::from_code("hu").unwrap();
+    let day = mailcraft_i18n::date::Day { year: 2026, month: 12, day: 30, weekday: 3 };
+    let text = mailcraft_i18n::date::numeric(&mailcraft_i18n::date::Dated::new(hungarian, None), day);
+    assert_eq!(text, "2026. 12. 30.");
+    assert!(text.chars().count() <= crate::forms::kit::NUMERIC_FIELD_LIMIT, "{text}");
+}

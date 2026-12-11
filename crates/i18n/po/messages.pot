@@ -12510,7 +12510,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+msgid "Received between takes one day or two, the earlier first."
 msgstr ""
 
 #. what a command says
