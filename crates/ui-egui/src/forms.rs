@@ -261,10 +261,6 @@ pub(crate) enum Verdict {
 /// What the forms share: labelled rows, text, date and time fields, chips, the buttons at the
 /// bottom, and the list of fields that changed. Other dialogs of the window may build on it.
 pub(crate) mod kit {
-    /// The most characters a numeric date field takes: the longest order (`2026. 12. 30.`, 13 of
-    /// them in Hungarian) with room to spare, so a day typed over a selection is never cut short.
-    pub(crate) const NUMERIC_FIELD_LIMIT: usize = 16;
-
     use std::fmt::Debug;
     use std::hash::Hash;
 
@@ -538,18 +534,27 @@ pub(crate) mod kit {
                 egui::TextEdit::singleline(&mut shown)
                     .id(id)
                     .desired_width(100.0)
-                    .char_limit(NUMERIC_FIELD_LIMIT)
                     .hint_text(egui::RichText::new(crate::dates::numeric_hint()).size(10.5)),
             );
+            // What is typed reaches `text` (what a recurrence and the commands read) only when the
+            // edit is committed, on Enter or leaving the field: a day typed on the way (`2.10.2026`
+            // while `28.10.2026` loses its `8`) must not move a recurrence's start (#2517, review).
             if resp.changed() {
-                *text = crate::dates::parse_numeric(&shown).map_or_else(|| shown.clone(), |d| d.iso());
-                ui.data_mut(|d| d.insert_temp(memory, (shown, text.clone())));
-            } else if resp.lost_focus() {
-                ui.data_mut(|d| d.remove_temp::<(String, String)>(memory));
+                ui.data_mut(|d| d.insert_temp(memory, (shown.clone(), text.clone())));
+            } else if resp.lost_focus()
+                && let Some((typed, made)) = ui.data_mut(|d| d.remove_temp::<(String, String)>(memory))
+                && made == *text
+            {
+                *text = crate::dates::parse_numeric(&typed).map_or_else(|| typed.clone(), |d| d.iso());
             }
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
-            if !date_ok(text, required) {
+            // While it is typed, the mark goes by what is typed; afterwards by the committed text.
+            let live = ui
+                .data(|d| d.get_temp::<(String, String)>(memory))
+                .filter(|(_, made)| made == text)
+                .map_or_else(|| text.clone(), |(typed, _)| crate::dates::parse_numeric(&typed).map_or_else(|| typed.clone(), |d| d.iso()));
+            if !date_ok(&live, required) {
                 mark_wrong(ui, &resp, &self.t);
             }
             resp
@@ -5120,6 +5125,9 @@ pub(crate) mod rules {
                     pass.calendar(ui, (part, key, i), day, false);
                     ui.spacing_mut().item_spacing.x = gap;
                 }
+                // The order is named where a day is wrong, also when both fields have text.
+                let wrong = if !super::kit::date_ok(&c.from, false) { &c.from } else { &c.to };
+                super::kit::date_hint(ui, wrong, false);
             }
             When::Category => {
                 let current = if c.category.is_empty() { tl!("Choose a category").to_string() } else { shown(&c.category, 200) };

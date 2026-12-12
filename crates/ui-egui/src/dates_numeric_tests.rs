@@ -8,6 +8,8 @@ use mailcraft_time::Date;
 use serde_json::json;
 
 use crate::dates::{numeric_hint_of, parse_numeric_with};
+
+const PROBE_DAY: mailcraft_i18n::date::Day = mailcraft_i18n::date::Day { year: 2026, month: 12, day: 30, weekday: 3 };
 use crate::people_view::testing::{self, Window};
 
 const US: &str = "11/23/2027";
@@ -78,6 +80,8 @@ fn type_birthday(h: &mut Window, text: &str) {
     field.click();
     h.run_steps(2);
     h.event(egui::Event::Text(text.into()));
+    // Committed on Enter, as a typed day is (not on the way).
+    h.key_press(egui::Key::Enter);
     h.run_steps(3);
 }
 
@@ -105,12 +109,30 @@ fn a_birthday_that_is_no_day_is_not_kept_as_one() {
 }
 
 #[test]
-fn the_longest_numeric_date_fits_the_field() {
-    // Hungarian writes `2026. 12. 30.`, 13 characters: a field that takes 12 cut the day typed
-    // over a selection short, and a `1` was saved as 1 December (#2517, review).
+fn a_hungarian_date_reads_back_in_its_own_order_whole() {
+    // Hungarian writes `2026. 12. 30.`, 13 characters. The field used to take 12 and cut a day
+    // typed over a selection short (#2517, review); it takes what is typed, and the parser
+    // refuses what is too long.
     let hungarian = mailcraft_i18n::Lang::from_code("hu").unwrap();
-    let day = mailcraft_i18n::date::Day { year: 2026, month: 12, day: 30, weekday: 3 };
-    let text = mailcraft_i18n::date::numeric(&mailcraft_i18n::date::Dated::new(hungarian, None), day);
-    assert_eq!(text, "2026. 12. 30.");
-    assert!(text.chars().count() <= crate::forms::kit::NUMERIC_FIELD_LIMIT, "{text}");
+    let probe = mailcraft_i18n::date::numeric(&mailcraft_i18n::date::Dated::new(hungarian, None), PROBE_DAY);
+    assert_eq!(probe, "2026. 12. 30.");
+    assert_eq!(parse_numeric_with(&probe, &probe), day(2026, 12, 30));
+    assert_eq!(parse_numeric_with(&probe, "2026. 12. 30. 1"), None);
+}
+
+#[test]
+fn a_typed_day_is_committed_on_enter_not_on_the_way() {
+    let mut h = birthday_window();
+    let fields: Vec<_> = h.get_all_by_role(egui::accesskit::Role::TextInput).collect();
+    let field = fields.iter().rev().find(|f| f.value().is_none_or(|v| v.is_empty())).unwrap();
+    field.click();
+    h.run_steps(2);
+    h.event(egui::Event::Text("2026-12-3".into()));
+    h.run_steps(2);
+    // Still typing: the day it would make is not the form's yet.
+    assert_eq!(birthday(&h), "", "a day on the way was taken");
+    h.event(egui::Event::Text("0".into()));
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(birthday(&h), "2026-12-30");
 }
