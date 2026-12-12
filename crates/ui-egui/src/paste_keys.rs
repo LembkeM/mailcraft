@@ -18,6 +18,9 @@
 //! Shift+Delete are paste, copy and cut here too (#2320): the window layer knows them on Windows
 //! only, so on Linux and the BSDs the keys are turned into events whatever the display server is
 //! (under X11 the window layer's own shortcuts stay on and these three are all that comes through).
+//! Shift+Delete is a cut only while a text field has the keyboard. Elsewhere it stays the key, so
+//! the list runs it as the permanent delete: the cut's check of Shift in `keys.rs` is made when the
+//! frame runs, and a Shift let go before then would have lost the delete (review of #2597).
 
 use egui::{Event, Key};
 
@@ -40,7 +43,7 @@ fn alone(modifiers: egui::Modifiers, held: bool) -> bool {
     held && [modifiers.shift, modifiers.ctrl, modifiers.alt, modifiers.mac_cmd].iter().filter(|down| **down).count() == 1
 }
 
-fn shortcut(key: Key, modifiers: egui::Modifiers) -> Option<Shortcut> {
+fn shortcut(key: Key, modifiers: egui::Modifiers, typing: bool) -> Option<Shortcut> {
     match key {
         Key::Cut => Some(Shortcut::Cut),
         Key::Copy => Some(Shortcut::Copy),
@@ -52,14 +55,15 @@ fn shortcut(key: Key, modifiers: egui::Modifiers) -> Option<Shortcut> {
         // window layer knows them on Windows only.
         Key::Insert if alone(modifiers, modifiers.shift) => Some(Shortcut::Paste),
         Key::Insert if alone(modifiers, modifiers.ctrl) => Some(Shortcut::Copy),
-        Key::Delete if alone(modifiers, modifiers.shift) => Some(Shortcut::Cut),
+        Key::Delete if typing && alone(modifiers, modifiers.shift) => Some(Shortcut::Cut),
         _ => None,
     }
 }
 
-/// Replace the key presses that are clipboard shortcuts by their events.
-pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>) {
-    if !events.iter().any(|e| matches!(e, Event::Key { pressed: true, key, modifiers, .. } if shortcut(*key, *modifiers).is_some())) {
+/// Replace the key presses that are clipboard shortcuts by their events; `typing` is whether a text
+/// field has the keyboard (Shift+Delete is a cut only then).
+pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>, typing: bool) {
+    if !events.iter().any(|e| matches!(e, Event::Key { pressed: true, key, modifiers, .. } if shortcut(*key, *modifiers, typing).is_some())) {
         return;
     }
     let mut out = Vec::with_capacity(events.len());
@@ -68,7 +72,7 @@ pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>) {
             out.push(event);
             continue;
         };
-        match shortcut(*key, *modifiers) {
+        match shortcut(*key, *modifiers, typing) {
             Some(Shortcut::Cut) => out.push(Event::Cut),
             Some(Shortcut::Copy) => out.push(Event::Copy),
             Some(Shortcut::Paste) => {
