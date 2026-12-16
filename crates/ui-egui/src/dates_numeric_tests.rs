@@ -121,7 +121,9 @@ fn a_hungarian_date_reads_back_in_its_own_order_whole() {
 }
 
 #[test]
-fn a_typed_day_is_committed_on_enter_not_on_the_way() {
+fn a_typed_day_is_the_forms_date_at_once_and_the_last_one_typed_stays() {
+    // The form's date follows the typing (so Save and Close see it); a recurrence waits for the
+    // typing to end, which the event form's own test covers.
     let mut h = birthday_window();
     let fields: Vec<_> = h.get_all_by_role(egui::accesskit::Role::TextInput).collect();
     let field = fields.iter().rev().find(|f| f.value().is_none_or(|v| v.is_empty())).unwrap();
@@ -129,8 +131,7 @@ fn a_typed_day_is_committed_on_enter_not_on_the_way() {
     h.run_steps(2);
     h.event(egui::Event::Text("2026-12-3".into()));
     h.run_steps(2);
-    // Still typing: the day it would make is not the form's yet.
-    assert_eq!(birthday(&h), "", "a day on the way was taken");
+    assert_eq!(birthday(&h), "2026-12-03");
     h.event(egui::Event::Text("0".into()));
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
