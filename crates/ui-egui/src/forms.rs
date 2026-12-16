@@ -540,8 +540,15 @@ pub(crate) mod kit {
             if resp.changed() {
                 *text = crate::dates::parse_numeric(&shown).map_or_else(|| shown.clone(), |d| d.iso());
                 ui.data_mut(|d| d.insert_temp(memory, (shown, text.clone())));
-            } else if resp.lost_focus() {
+                ui.data_mut(|d| d.insert_temp(typing_key(), id));
+            }
+            // The typing ends when the field is left for good: not while its own menu has the
+            // keyboard (a screen reader moves there), as `text_menu::left` says (#2621 review).
+            if crate::text_menu::left(&resp) {
                 ui.data_mut(|d| d.remove_temp::<(String, String)>(memory));
+                if ui.data(|d| d.get_temp::<egui::Id>(typing_key())) == Some(id) {
+                    ui.data_mut(|d| d.remove::<egui::Id>(typing_key()));
+                }
             }
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
@@ -641,10 +648,15 @@ pub(crate) mod kit {
         ui.painter().rect_stroke(resp.rect, 4.0, Stroke::new(1.0, t.red), StrokeKind::Inside);
     }
 
-    /// Whether a date field has the keyboard and a typing of its own in progress (see
-    /// [`Pass::date_text`]): the recurrence of a start waits until it is over.
+    /// The date field whose typing is in progress, if any (see [`date_typing`]).
+    fn typing_key() -> egui::Id {
+        egui::Id::unique("date-field-typing")
+    }
+
+    /// Whether a date field has a typing of its own in progress: from its first change until it
+    /// is left for good ([`crate::text_menu::left`]). The recurrence of a start waits until then.
     pub fn date_typing(ctx: &egui::Context) -> bool {
-        ctx.memory(|m| m.focused()).is_some_and(|id| ctx.data(|d| d.get_temp::<(String, String)>(id.with("typed"))).is_some())
+        ctx.data(|d| d.get_temp::<egui::Id>(typing_key())).is_some()
     }
 
     /// What a date field says after itself: the weekday, or how to write a date when the text
@@ -2859,6 +2871,9 @@ mod event {
             if self.guest || self.apart != 0 || matches!(self.scope, Some(Scope::One(_))) || self.recurrence.is_some() {
                 return;
             }
+            // The dialog shows the series the start as typed makes, which is what a save stores
+            // (#2621 review).
+            self.settle_repeat();
             let dialog = RecurrenceDialog::open(&self.repeat, self.series_start(), &self.start_time, &self.end_time, self.minutes, self.all_day);
             self.recurrence = Some(dialog);
         }
