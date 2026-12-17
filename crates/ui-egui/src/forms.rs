@@ -537,17 +537,21 @@ pub(crate) mod kit {
                     .desired_width(100.0)
                     .hint_text(egui::RichText::new(crate::dates::numeric_hint()).size(10.5)),
             );
+            let pass = ui.ctx().cumulative_pass_nr();
             if resp.changed() {
                 *text = crate::dates::parse_numeric(&shown).map_or_else(|| shown.clone(), |d| d.iso());
                 ui.data_mut(|d| d.insert_temp(memory, (shown, text.clone())));
-                ui.data_mut(|d| d.insert_temp(typing_key(), id));
+                ui.data_mut(|d| d.insert_temp(typing_key(), (id, pass)));
+            } else if ui.data(|d| d.get_temp::<(egui::Id, u64)>(typing_key())).is_some_and(|(at, _)| at == id) {
+                // Still drawn while it is typed: the marker says so for as long as the field is there.
+                ui.data_mut(|d| d.insert_temp(typing_key(), (id, pass)));
             }
             // The typing ends when the field is left for good: not while its own menu has the
             // keyboard (a screen reader moves there), as `text_menu::left` says (#2621 review).
             if crate::text_menu::left(&resp) {
                 ui.data_mut(|d| d.remove_temp::<(String, String)>(memory));
-                if ui.data(|d| d.get_temp::<egui::Id>(typing_key())) == Some(id) {
-                    ui.data_mut(|d| d.remove::<egui::Id>(typing_key()));
+                if ui.data(|d| d.get_temp::<(egui::Id, u64)>(typing_key())).is_some_and(|(at, _)| at == id) {
+                    ui.data_mut(|d| d.remove::<(egui::Id, u64)>(typing_key()));
                 }
             }
             let resp = crate::text_menu::field(resp);
@@ -656,7 +660,10 @@ pub(crate) mod kit {
     /// Whether a date field has a typing of its own in progress: from its first change until it
     /// is left for good ([`crate::text_menu::left`]). The recurrence of a start waits until then.
     pub fn date_typing(ctx: &egui::Context) -> bool {
-        ctx.data(|d| d.get_temp::<egui::Id>(typing_key())).is_some()
+        // (A field that closed while typed, as with Ctrl+Enter, stops being drawn: its marker goes
+        // stale after a few passes and no longer holds the recurrence back, #2621 review.)
+        let now = ctx.cumulative_pass_nr();
+        ctx.data(|d| d.get_temp::<(egui::Id, u64)>(typing_key())).is_some_and(|(_, at)| now.saturating_sub(at) <= 2)
     }
 
     /// What a date field says after itself: the weekday, or how to write a date when the text
