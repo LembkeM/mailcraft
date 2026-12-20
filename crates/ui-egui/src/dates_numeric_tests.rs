@@ -137,3 +137,41 @@ fn a_typed_day_is_the_forms_date_at_once_and_the_last_one_typed_stays() {
     h.run_steps(3);
     assert_eq!(birthday(&h), "2026-12-30");
 }
+
+#[test]
+fn a_hungarian_day_typed_over_a_selection_is_kept_whole() {
+    // A birthday of 30 December shows as `2026. 12. 30.`, 13 characters. With `30` selected and
+    // `15` typed over it the field keeps the whole text, and the birthday is the 15th, not the 1st
+    // of a text cut short (#2621 review).
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let mut h = testing::window("view.people");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    h.state_mut().ui.language = "hu".into();
+    let id = mailcraft_engine::cmd::people::sorted(&h.state().session, "")[0];
+    h.state_mut().session.mailbox.contact_mut(id).unwrap().birthday = Date::new(2026, 12, 30);
+    h.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": id})).unwrap();
+    h.run_steps(3);
+    let fields: Vec<_> = h.get_all_by_role(egui::accesskit::Role::TextInput).collect();
+    let field = fields.iter().find(|f| f.value().as_deref() == Some("2026. 12. 30.")).unwrap();
+    field.click();
+    h.run_steps(2);
+    h.key_press(egui::Key::End);
+    h.key_press(egui::Key::ArrowLeft);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
+    h.run_steps(1);
+    h.event(egui::Event::Text("15".into()));
+    h.run_steps(2);
+    assert_eq!(birthday(&h), "2026-12-15");
+}
+
+#[test]
+fn a_year_without_four_digits_is_edited_as_iso_and_reads_back() {
+    // The numeric date writes the year 999 short (`12/30/999`), which would not read back once a
+    // day of it is changed; the field shows such a day as `YYYY-MM-DD` (#2621 review).
+    let early = Date::new(999, 12, 30).unwrap();
+    assert_eq!(crate::dates::editable(early), "0999-12-30");
+    assert_eq!(crate::dates::parse_numeric(&crate::dates::editable(early)), Some(early));
+    let usual = Date::new(2026, 12, 30).unwrap();
+    assert_eq!(crate::dates::editable(usual), crate::dates::numeric(usual));
+}

@@ -154,6 +154,13 @@ pub fn numeric(d: Date) -> String {
     date::numeric(&dated(), day(d))
 }
 
+/// A day as a date field shows it to be edited: [`numeric`], or `YYYY-MM-DD` for a year that has
+/// no four digits there (`0999-12-30`). The numeric date writes such a year short, which
+/// [`parse_numeric`] would not take back once a day of it is changed (#2621 review).
+pub fn editable(d: Date) -> String {
+    if (1000..=9999).contains(&d.year) { numeric(d) } else { d.iso() }
+}
+
 /// How a numeric date is written here, as a hint for a field: `MM/DD/YYYY`, `DD.MM.YYYY`.
 pub fn numeric_hint() -> String {
     numeric_hint_of(&date::numeric(&dated(), PROBE))

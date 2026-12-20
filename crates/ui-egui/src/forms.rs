@@ -530,7 +530,7 @@ pub(crate) mod kit {
             let id = field_id(key);
             let memory = id.with("typed");
             let typed = ui.data_mut(|d| d.get_temp::<(String, String)>(memory)).filter(|(_, made)| made == text).map(|(typed, _)| typed);
-            let mut shown = typed.unwrap_or_else(|| Date::parse_iso(text.trim()).map_or_else(|| text.clone(), crate::dates::numeric));
+            let mut shown = typed.unwrap_or_else(|| Date::parse_iso(text.trim()).map_or_else(|| text.clone(), crate::dates::editable));
             let resp = ui.add(
                 egui::TextEdit::singleline(&mut shown)
                     .id(id)
