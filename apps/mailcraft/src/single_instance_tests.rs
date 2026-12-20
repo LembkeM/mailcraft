@@ -105,7 +105,7 @@ fn a_first_that_cannot_be_reached_is_said_so_and_the_mailbox_is_not_opened_twice
     // No word of where it listens, then a port nobody answers on, then a wrong key.
     std::fs::remove_file(beside(&mailbox, "instance")).unwrap();
     assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_)));
-    let closed = TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+    let (closed, _held) = crate::test_ports::refusing_port();
     std::fs::write(beside(&mailbox, "instance"), json!({"port": closed, "key": "k"}).to_string()).unwrap();
     assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_)));
     for junk in ["", "{", "[]", r#"{"port": 0, "key": "k"}"#, r#"{"port": 70000, "key": "k"}"#, r#"{"port": "x"}"#] {
@@ -176,6 +176,13 @@ fn only_mail_links_and_readable_files_of_kinds_mailcraft_opens_pass() {
     // Links: mailto in any case, as it came (the compose command reads it).
     assert_eq!(checked("mailto:maya@lumen.example?subject=Hi").as_deref(), Some("mailto:maya@lumen.example?subject=Hi"));
     assert_eq!(checked("MAILTO:maya@lumen.example").as_deref(), Some("MAILTO:maya@lumen.example"));
+    // A calendar link, when its address is one a subscription takes.
+    assert_eq!(checked("webcal://lumen.example/club.ics").as_deref(), Some("webcal://lumen.example/club.ics"));
+    assert_eq!(checked("WEBCALS://lumen.example/club.ics").as_deref(), Some("WEBCALS://lumen.example/club.ics"));
+    // A calendar link is no message file, whatever its address ends in: it doesn't count towards
+    // the message files opened at once.
+    assert!(!is_message_file("webcal://lumen.example/feed.eml") && !is_message_file("mailto:maya@lumen.example?subject=a.eml"));
+    assert!(is_message_file(&eml));
     for path in [&eml, &ics, &vcf, &mbox, &kept] {
         assert_eq!(checked(path).as_deref(), Some(path.as_str()), "{path}");
     }
@@ -190,6 +197,9 @@ fn only_mail_links_and_readable_files_of_kinds_mailcraft_opens_pass() {
         String::new(),
         "https://lumen.example/a.eml".to_string(),
         "javascript:alert(1)".to_string(),
+        "webcal://maya:secret@lumen.example/club.ics".to_string(),
+        "webcal://".to_string(),
+        "webcal://lumen.example/a b.ics".to_string(),
         "mailto:x@lumen.example\r\nBcc: y@evil.example".to_string(),
         "mailto:x@lumen.example\u{0}".to_string(),
         format!("mailto:{}", "a".repeat(MAX_ARG)),
