@@ -535,23 +535,26 @@ pub(crate) mod kit {
                 egui::TextEdit::singleline(&mut shown)
                     .id(id)
                     .desired_width(100.0)
+                    .char_limit(32)
                     .hint_text(egui::RichText::new(crate::dates::numeric_hint()).size(10.5)),
             );
-            let pass = ui.ctx().cumulative_pass_nr();
+            // The marker names the field, its window and the pass it was last seen in. It is kept
+            // fresh only while the field has the keyboard, so a field left standing is no longer
+            // typing (#2621 review).
+            let (viewport, pass) = (ui.ctx().viewport_id(), ui.ctx().cumulative_pass_nr());
             if resp.changed() {
                 *text = crate::dates::parse_numeric(&shown).map_or_else(|| shown.clone(), |d| d.iso());
                 ui.data_mut(|d| d.insert_temp(memory, (shown, text.clone())));
-                ui.data_mut(|d| d.insert_temp(typing_key(), (id, pass)));
-            } else if ui.data(|d| d.get_temp::<(egui::Id, u64)>(typing_key())).is_some_and(|(at, _)| at == id) {
-                // Still drawn while it is typed: the marker says so for as long as the field is there.
-                ui.data_mut(|d| d.insert_temp(typing_key(), (id, pass)));
+                ui.data_mut(|d| d.insert_temp(typing_key(), (id, viewport, pass)));
+            } else if resp.has_focus() && ui.data(|d| d.get_temp::<Marker>(typing_key())).is_some_and(|(at, _, _)| at == id) {
+                ui.data_mut(|d| d.insert_temp(typing_key(), (id, viewport, pass)));
             }
             // The typing ends when the field is left for good: not while its own menu has the
             // keyboard (a screen reader moves there), as `text_menu::left` says (#2621 review).
             if crate::text_menu::left(&resp) {
                 ui.data_mut(|d| d.remove_temp::<(String, String)>(memory));
-                if ui.data(|d| d.get_temp::<(egui::Id, u64)>(typing_key())).is_some_and(|(at, _)| at == id) {
-                    ui.data_mut(|d| d.remove::<(egui::Id, u64)>(typing_key()));
+                if ui.data(|d| d.get_temp::<Marker>(typing_key())).is_some_and(|(at, _, _)| at == id) {
+                    ui.data_mut(|d| d.remove::<Marker>(typing_key()));
                 }
             }
             let resp = crate::text_menu::field(resp);
@@ -652,18 +655,21 @@ pub(crate) mod kit {
         ui.painter().rect_stroke(resp.rect, 4.0, Stroke::new(1.0, t.red), StrokeKind::Inside);
     }
 
-    /// The date field whose typing is in progress, if any (see [`date_typing`]).
-    fn typing_key() -> egui::Id {
+    /// The date field whose typing is in progress, its window, and the pass it was last seen in.
+    pub(crate) type Marker = (egui::Id, egui::ViewportId, u64);
+
+    pub(crate) fn typing_key() -> egui::Id {
         egui::Id::unique("date-field-typing")
     }
 
-    /// Whether a date field has a typing of its own in progress: from its first change until it
-    /// is left for good ([`crate::text_menu::left`]). The recurrence of a start waits until then.
+    /// Whether a date field of this window has a typing of its own in progress: from its first
+    /// change until it is left for good ([`crate::text_menu::left`]). The recurrence of a start
+    /// waits until then. Another window's typing does not hold it back, and a field no longer seen
+    /// (closed while typed) stops counting after a few passes (#2621 review).
     pub fn date_typing(ctx: &egui::Context) -> bool {
-        // (A field that closed while typed, as with Ctrl+Enter, stops being drawn: its marker goes
-        // stale after a few passes and no longer holds the recurrence back, #2621 review.)
         let now = ctx.cumulative_pass_nr();
-        ctx.data(|d| d.get_temp::<(egui::Id, u64)>(typing_key())).is_some_and(|(_, at)| now.saturating_sub(at) <= 2)
+        let here = ctx.viewport_id();
+        ctx.data(|d| d.get_temp::<Marker>(typing_key())).is_some_and(|(_, viewport, at)| viewport == here && now.saturating_sub(at) <= 2)
     }
 
     /// What a date field says after itself: the weekday, or how to write a date when the text

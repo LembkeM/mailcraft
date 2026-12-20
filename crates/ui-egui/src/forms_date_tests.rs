@@ -106,3 +106,31 @@ fn a_contacts_birthday_has_its_calendar() {
     h.run_steps(3);
     assert_eq!(field(&h, "birthday"), "");
 }
+
+/// A typing marker as a date field leaves it, in `window`, last seen in `pass`.
+fn mark(ctx: &egui::Context, window: egui::ViewportId, pass: u64) {
+    let id = egui::Id::unique("a date field");
+    ctx.data_mut(|d| d.insert_temp(crate::forms::kit::typing_key(), (id, window, pass)));
+}
+
+#[test]
+fn a_typing_in_another_window_does_not_hold_back_this_one() {
+    // Each window counts its own passes, so a marker of another window can look fresh here (#2621).
+    let h = window("view.calendar", json!({"name": "event", "title": "Planning"}));
+    let now = h.ctx.cumulative_pass_nr();
+    mark(&h.ctx, egui::ViewportId::from_hash_of("another window"), now);
+    assert!(!crate::forms::kit::date_typing(&h.ctx));
+    mark(&h.ctx, h.ctx.viewport_id(), now);
+    assert!(crate::forms::kit::date_typing(&h.ctx));
+}
+
+#[test]
+fn a_typing_left_standing_stops_holding_back_after_a_few_passes() {
+    // A field closed while typed (Ctrl+Enter) is not drawn again, so its marker is not renewed.
+    let mut h = window("view.calendar", json!({"name": "event", "title": "Planning"}));
+    let then = h.ctx.cumulative_pass_nr();
+    mark(&h.ctx, h.ctx.viewport_id(), then);
+    assert!(crate::forms::kit::date_typing(&h.ctx));
+    h.run_steps(6);
+    assert!(!crate::forms::kit::date_typing(&h.ctx));
+}
