@@ -538,26 +538,17 @@ pub(crate) mod kit {
                     .char_limit(32)
                     .hint_text(egui::RichText::new(crate::dates::numeric_hint()).size(10.5)),
             );
-            // The marker names the field, its window and the pass it was last seen in. It is kept
-            // fresh only while the field has the keyboard, so a field left standing is no longer
-            // typing (#2621 review).
-            let (viewport, pass) = (ui.ctx().viewport_id(), ui.ctx().cumulative_pass_nr());
             if resp.changed() {
                 *text = crate::dates::parse_numeric(&shown).map_or_else(|| shown.clone(), |d| d.iso());
                 ui.data_mut(|d| d.insert_temp(memory, (shown, text.clone())));
-                ui.data_mut(|d| d.insert_temp(typing_key(), (id, viewport, pass)));
-            } else if resp.has_focus() && ui.data(|d| d.get_temp::<Marker>(typing_key())).is_some_and(|(at, _, _)| at == id) {
-                ui.data_mut(|d| d.insert_temp(typing_key(), (id, viewport, pass)));
-            }
-            // The typing ends when the field is left for good: not while its own menu has the
-            // keyboard (a screen reader moves there), as `text_menu::left` says (#2621 review).
-            if crate::text_menu::left(&resp) {
-                ui.data_mut(|d| d.remove_temp::<(String, String)>(memory));
-                if ui.data(|d| d.get_temp::<Marker>(typing_key())).is_some_and(|(at, _, _)| at == id) {
-                    ui.data_mut(|d| d.remove::<Marker>(typing_key()));
-                }
             }
             let resp = crate::text_menu::field(resp);
+            // The typing ends when the field is left for good: not while its own menu has the
+            // keyboard (a screen reader moves there), as `text_menu::left` says (#2621 review). Asked
+            // after the menu is drawn: in the pass the keyboard moves to an item, only then is it known.
+            if crate::text_menu::left(&resp) {
+                ui.data_mut(|d| d.remove_temp::<(String, String)>(memory));
+            }
             self.field(&resp);
             if !date_ok(text, required) {
                 mark_wrong(ui, &resp, &self.t);
@@ -571,12 +562,18 @@ pub(crate) mod kit {
             let before = text.clone();
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 2.0);
             self.date_text(ui, key, text, required);
+            let typed = text.clone();
             for (icon, step, tip) in [("previous", -1, tl!("The day before")), ("next", 1, tl!("The day after"))] {
                 if icon_button(ui, icon, tip, 12.0, true).clicked() {
                     *text = Date::parse_iso(text).map_or(self.today, |d| d.add_days(step)).iso();
                 }
             }
             self.calendar(ui, key, text, required);
+            // A day set by a button or the calendar ends what was typed, also when the field was
+            // closed while typed and so never saw itself left.
+            if *text != typed {
+                ui.data_mut(|d| d.remove_temp::<(String, String)>(field_id(key).with("typed")));
+            }
             ui.spacing_mut().item_spacing.x = gap;
             *text != before
         }
@@ -655,21 +652,13 @@ pub(crate) mod kit {
         ui.painter().rect_stroke(resp.rect, 4.0, Stroke::new(1.0, t.red), StrokeKind::Inside);
     }
 
-    /// The date field whose typing is in progress, its window, and the pass it was last seen in.
-    pub(crate) type Marker = (egui::Id, egui::ViewportId, u64);
-
-    pub(crate) fn typing_key() -> egui::Id {
-        egui::Id::unique("date-field-typing")
-    }
-
-    /// Whether a date field of this window has a typing of its own in progress: from its first
-    /// change until it is left for good ([`crate::text_menu::left`]). The recurrence of a start
-    /// waits until then. Another window's typing does not hold it back, and a field no longer seen
-    /// (closed while typed) stops counting after a few passes (#2621 review).
-    pub fn date_typing(ctx: &egui::Context) -> bool {
-        let now = ctx.cumulative_pass_nr();
-        let here = ctx.viewport_id();
-        ctx.data(|d| d.get_temp::<Marker>(typing_key())).is_some_and(|(_, viewport, at)| viewport == here && now.saturating_sub(at) <= 2)
+    /// Whether a typing of its own is in progress in the date field `key`, which holds `text`:
+    /// from its first change until it is left for good ([`crate::text_menu::left`], so not while
+    /// its menu has the keyboard), as long as nothing else has set the day. The recurrence of a
+    /// start waits until then. Each window has its own field ([`field_id`]).
+    pub fn date_typing(ctx: &egui::Context, key: impl Hash + Debug, text: &str) -> bool {
+        let memory = field_id(key).with("typed");
+        ctx.data_mut(|d| d.get_temp::<(String, String)>(memory)).is_some_and(|(_, made)| made == text)
     }
 
     /// What a date field says after itself: the weekday, or how to write a date when the text
@@ -3366,7 +3355,7 @@ mod event {
                 if changed {
                     self.start_moved(twelve);
                 }
-                if !kit::date_typing(ui.ctx()) {
+                if !kit::date_typing(ui.ctx(), "start_date", &self.start_date) {
                     self.settle_repeat();
                 }
                 date_note(ui, &self.start_date, true);
