@@ -119,6 +119,8 @@ pub mod credits;
 pub mod data_removal;
 pub mod date_picker;
 pub mod dates;
+#[cfg(test)]
+mod dav_apart_tests;
 mod dav_contacts_job;
 #[cfg(test)]
 mod dav_contacts_job_tests;

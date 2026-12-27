@@ -23,7 +23,7 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.davSet", "Calendar and Contacts Server", "File › Info", set)
-            .params(r#"{"id": number (an account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own)} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another user name or certificate, or a home taken away, is another server: what was read from the old one is forgotten (of a home taken away, only what was in it). Can't be undone, and nothing before it can. Answers {"id", "origins": number, "changedServer": bool, "lost": [title] (events whose change still waited for what is forgotten), "messages": [string] (what became of contact changes the server had not been told of)}"#)
+            .params(r#"{"id": number (an account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own), "contactsPassword"?: bool (where calendars and contacts are on one server, the contacts have a password apart from the calendars'; means "separatePassword")} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another user name or certificate, or a home taken away, is another server: what was read from the old one is forgotten (of a home taken away, only what was in it). Can't be undone, and nothing before it can. Answers {"id", "origins": number, "changedServer": bool, "lost": [title] (events whose change still waited for what is forgotten), "messages": [string] (what became of contact changes the server had not been told of)}"#)
             .when(switched_on),
         CommandSpec::new("account.davOff", "Stop Using Calendar and Contacts Server", "File › Info", off)
             .params(r#"{"id": number (an account)} — forgets where the account's calendars and contacts server is and what was kept of its collections; nothing is sent and nothing is removed from the server. Can't be undone, and nothing before it can. Answers {"id", "off": bool (the account had one), "lost": [title] (events whose change still waited for it), "messages": [string] (what became of contact changes the server had not been told of)}"#),
@@ -87,6 +87,13 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::Bool(separate)) => server.separate_password = *separate,
         Some(_) => return Err(bad("`separatePassword` is true or false")),
     }
+    match v.get("contactsPassword") {
+        // (Saying the mail password is used takes the contacts' own away with it.)
+        None => server.contacts_password &= server.separate_password,
+        Some(Value::Bool(apart)) => server.contacts_password = *apart,
+        Some(_) => return Err(bad("`contactsPassword` is true or false")),
+    }
+    server.separate_password |= server.contacts_password;
     // (An Exchange server account's mail password never goes to these servers: they always have
     // their own, whatever was asked, #1971; nor does a token, a JMAP account's bearer one, #1014,
     // or an OAuth sign-in's, #2408.)
