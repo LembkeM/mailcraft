@@ -7,11 +7,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::Session;
+use mailcraft_host::secrets::SecretStore;
 use mailcraft_model::{DavDownload, DavProblem, Id};
 use serde_json::json;
 
 use crate::dav_job::{DavDone, DavJob};
 use crate::dav_password_ask::DavPasswordAsk;
+use crate::dav_secret_read_tests::Store;
 use crate::dav_settings::DavSettings;
 use crate::{MailApp, Services};
 
@@ -146,4 +148,57 @@ fn a_contacts_password_of_its_own_never_means_the_mail_password() {
     assert_eq!(a.dav_password(id, CONTACTS), None);
     a.execute("account.davSet", json!({"id": id, "separatePassword": false})).unwrap();
     assert!(!a.session.mailbox.account(id).unwrap().dav.as_ref().unwrap().contacts_password);
+}
+
+/// Saves calendars and contacts homes as the window's command does, on the server of [`ONE`].
+fn homes(a: &mut MailApp, id: Id, calendars: bool, contacts: bool, apart: bool) {
+    let list = |on: bool, path: &str| if on { vec![format!("{ONE}/{path}/ada/")] } else { Vec::new() };
+    a.execute(
+        "account.davSet",
+        json!({"id": id, "calendarHomes": list(calendars, "calendars"), "contactHomes": list(contacts, "addressbooks"),
+               "separatePassword": true, "contactsPassword": apart}),
+    )
+    .unwrap();
+}
+
+#[test]
+fn clearing_the_calendars_address_never_gives_the_contacts_the_calendars_password() {
+    for still_ticked in [true, false] {
+        let (mut a, id) = app(true);
+        let store = Arc::new(Store::default());
+        a.services.secrets = Some(store.clone());
+        let key = MailApp::dav_secret_key(a.session.mailbox.account(id).unwrap(), ONE).unwrap();
+        store.set(&key, "cal").unwrap();
+        assert!(a.hold_dav_password(id, ONE, "cal"));
+        assert!(a.hold_dav_password(id, CONTACTS, "card"));
+        homes(&mut a, id, false, true, still_ticked);
+        assert_eq!(a.dav_password(id, ONE), None, "still ticked: {still_ticked}");
+        assert_eq!(a.dav_password(id, CONTACTS), None);
+        // Nor is it left in the credential store, to be read at the next start.
+        for _ in 0..2_000 {
+            a.poll_dav_forgetting();
+            if !a.dav_forget_pending(&key) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!(store.get(&key), None, "still ticked: {still_ticked}");
+    }
+}
+
+#[test]
+fn adding_calendars_apart_never_gives_them_the_contacts_password() {
+    let (mut a, id) = app(false);
+    homes(&mut a, id, false, true, false);
+    assert!(a.hold_dav_password(id, ONE, "card"));
+    homes(&mut a, id, true, true, true);
+    assert_eq!(a.dav_password(id, ONE), None);
+}
+
+#[test]
+fn ticking_the_box_keeps_the_calendars_password() {
+    let (mut a, id) = app(false);
+    assert!(a.hold_dav_password(id, ONE, "cal"));
+    homes(&mut a, id, true, true, true);
+    assert_eq!(a.dav_password(id, ONE).as_deref(), Some("cal"));
 }
