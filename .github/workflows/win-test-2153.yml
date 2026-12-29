@@ -1,0 +1,39 @@
+# Throwaway: an unsigned Windows x64 build of PR #2153 for a manual test. Not for merging.
+name: Windows test build
+on:
+  push:
+    branches: [test/win-2153]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        shell: pwsh
+        env:
+          MAILCRAFT_REPORT_URL: ""
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          cargo build --release --locked -p mailcraft --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/mailcraft.exe out/
+          $cmd = @(
+            '@echo off',
+            'rem Own profile, so an installed MailCraft is not touched.',
+            'set "APPDATA=%~dp0profil\Roaming"',
+            'set "LOCALAPPDATA=%~dp0profil\Local"',
+            'set "MAILCRAFT_REPORT_URL="',
+            'start "" "%~dp0mailcraft.exe"'
+          )
+          Set-Content -Path out/start-test.cmd -Value $cmd -Encoding ascii
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mailcraft-2153-windows-x64
+          path: out/
+          retention-days: 14
