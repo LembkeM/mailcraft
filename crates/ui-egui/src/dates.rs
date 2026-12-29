@@ -9,6 +9,7 @@
 //! A time the owner types into a field is the exception: a field is filled with
 //! `mailcraft_time::time_short`, which `mailcraft_time::parse_time` reads back.
 
+use mailcraft_engine::ListDates;
 use mailcraft_i18n::date::{self, Day};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
 
@@ -128,9 +129,43 @@ pub fn medium_time(t: DateTime, twelve_hour: bool) -> String {
 /// The date column of a message list: the time today, `Sat 3:05 PM` within the last week,
 /// `Oct 3` this year, `10/3/2025` before that.
 pub fn list_label(ts: Timestamp, now: Timestamp, offset_minutes: i32, twelve_hour: bool) -> String {
-    let (t, n) = (DateTime::from_timestamp(ts, offset_minutes), DateTime::from_timestamp(now, offset_minutes));
+    list_label_in(ts, now, offset_minutes, offset_minutes, twelve_hour)
+}
+
+/// [`list_label`] with the offset at `ts` and the offset at `now` each its own: across a change
+/// of the clocks between them, the days between are counted by the clock at each.
+pub fn list_label_in(ts: Timestamp, now: Timestamp, offset_minutes: i32, offset_now: i32, twelve_hour: bool) -> String {
+    let (t, n) = (DateTime::from_timestamp(ts, offset_minutes), DateTime::from_timestamp(now, offset_now));
     let days_ago = t.date.days_until(n.date);
     date::list_label(&dated(), day(t.date), t.hour, t.minute, days_ago, t.date.year == n.date.year, twelve_hour)
+}
+
+/// When mail of `account` came, as a list says it (#1903): by that account's clock, its own zone's
+/// when it has one ([`mailcraft_engine::Session::mail_offset_at`]), with today counted by the same
+/// clock now.
+pub fn mail_label(s: &mailcraft_engine::Session, account: mailcraft_model::Id, ts: Timestamp) -> String {
+    let now = s.now();
+    list_label_in(ts, now, s.mail_offset_at(account, ts), s.mail_offset_at(account, now), s.prefs.twelve_hour)
+}
+
+/// The date column of the message list: [`mail_label`], or the whole date always, as File ›
+/// Options says (#2868).
+pub fn list_date(s: &mailcraft_engine::Session, account: mailcraft_model::Id, ts: Timestamp) -> String {
+    match list_date_split(s, account, ts) {
+        (date, Some(time)) => format!("{date} {time}"),
+        (date, None) => date,
+    }
+}
+
+/// [`list_date`] in two parts where a row has a line for each: the whole date and its time, for
+/// the choice Whole date and time; otherwise the date alone.
+pub fn list_date_split(s: &mailcraft_engine::Session, account: mailcraft_model::Id, ts: Timestamp) -> (String, Option<String>) {
+    let at = DateTime::from_timestamp(ts, s.mail_offset_at(account, ts));
+    match s.prefs.list_dates {
+        ListDates::Auto => (mail_label(s, account, ts), None),
+        ListDates::Date => (numeric(at.date), None),
+        ListDates::DateTime => (numeric(at.date), Some(clock(at, s.prefs.twelve_hour))),
+    }
 }
 
 /// The date line of an open message: `Sun 10/11/2026 9:30 AM`.
@@ -152,6 +187,13 @@ const PROBE: Day = Day { year: 2027, month: 11, day: 23, weekday: 1 };
 /// region (#2517).
 pub fn numeric(d: Date) -> String {
     date::numeric(&dated(), day(d))
+}
+
+/// A day as a date field shows it to be edited: [`numeric`], or `YYYY-MM-DD` for a year that has
+/// no four digits there (`0999-12-30`). The numeric date writes such a year short, which
+/// [`parse_numeric`] would not take back once a day of it is changed (#2621 review).
+pub fn editable(d: Date) -> String {
+    if (1000..=9999).contains(&d.year) { numeric(d) } else { d.iso() }
 }
 
 /// How a numeric date is written here, as a hint for a field: `MM/DD/YYYY`, `DD.MM.YYYY`.
@@ -230,6 +272,12 @@ pub fn parse_numeric_with(probe: &str, text: &str) -> Option<Date> {
     }
     Date::new(i32::try_from(y?).ok()?, u8::try_from(m?).ok()?, u8::try_from(d?).ok()?)
 }
+
+#[cfg(test)]
+mod list_dates_tests;
+
+#[cfg(test)]
+mod list_label_tests;
 
 #[cfg(test)]
 mod tests {

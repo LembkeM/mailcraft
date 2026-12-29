@@ -333,7 +333,7 @@ pub(crate) fn get_public(url: &Url, headers: &[(&str, &str)], patience: Duration
     let server = Server { host: url.host.clone(), port: url.port, security: if url.secure { Security::Tls } else { Security::None } };
     let reach = if transport::is_loopback(&url.host) { transport::Reach::Any } else { transport::Reach::Public };
     let waits = transport::Patience { connect: patience, io: patience, handshake: patience, ..Default::default() };
-    let (mut stream, _) = transport::open_reaching(&server, Service::Http, &waits, None, reach)?;
+    let (mut stream, _) = transport::open_reaching(&server, Service::Http, &waits, None, reach, None)?;
     let request = Request { method: "GET", headers, body: None, patience, max_body: MAX_BODY };
     let (reply, _) = exchange(&mut stream, url, &request, false)?;
     Ok(Answer { status: reply.status, body: reply.body })
@@ -342,7 +342,16 @@ pub(crate) fn get_public(url: &Url, headers: &[(&str, &str)], patience: Duration
 /// POST `fields` as a form to `url`, asking for JSON, and read the answer, whatever its status.
 /// Connecting may take `patience`, and so may the answer.
 pub(crate) fn post_form(url: &Url, fields: &[(&str, &str)], patience: Duration) -> Result<Answer, NetError> {
-    let headers = [("Accept", "application/json"), ("Content-Type", "application/x-www-form-urlencoded")];
+    post_form_as(url, fields, None, patience)
+}
+
+/// [`post_form`] with an `Authorization` header when `authorization` is one (a client's
+/// credentials, RFC 6749 §2.3.1). The caller keeps it out of errors and logs, as the form's secrets.
+pub(crate) fn post_form_as(url: &Url, fields: &[(&str, &str)], authorization: Option<&str>, patience: Duration) -> Result<Answer, NetError> {
+    let mut headers = vec![("Accept", "application/json"), ("Content-Type", "application/x-www-form-urlencoded")];
+    if let Some(authorization) = authorization {
+        headers.push(("Authorization", authorization));
+    }
     send(url, "POST", &headers, Some(&form(fields)), patience)
 }
 
@@ -391,6 +400,21 @@ pub(crate) fn connect_with(
     let server = Server { host: url.host.clone(), port: url.port, security: if url.secure { Security::Tls } else { Security::None } };
     let (stream, _) =
         transport::open_with(&server, Service::Http, &transport::Patience { connect: patience, io: patience, ..Default::default() }, tls)?;
+    Ok(stream)
+}
+
+/// [`connect_with`] for a caller that can stop it: connecting and the handshake together are over
+/// by `until`, and once `abort` is set no other address is tried and the handshake is given up.
+pub(crate) fn connect_until(
+    url: &Url,
+    until: Instant,
+    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
+    abort: &std::sync::atomic::AtomicBool,
+) -> Result<transport::Stream<'static>, NetError> {
+    let server = Server { host: url.host.clone(), port: url.port, security: if url.secure { Security::Tls } else { Security::None } };
+    let left = until.saturating_duration_since(Instant::now());
+    let patience = transport::Patience { connect: left, io: left, until: Some(until), ..Default::default() };
+    let (stream, _) = transport::open_reaching(&server, Service::Http, &patience, tls, transport::Reach::Any, Some(abort))?;
     Ok(stream)
 }
 
@@ -1028,6 +1052,9 @@ fn read_chunks<R: Read>(reader: &mut Reader<'_, R>, max: usize) -> Result<Vec<u8
     }
     Err(too_long(max))
 }
+
+#[path = "http_listen.rs"]
+pub(crate) mod listen;
 
 #[cfg(test)]
 #[path = "http_content_type_tests.rs"]

@@ -32,6 +32,15 @@ const MAX_CONFIRMED: usize = 200;
 pub struct ConfirmedMailbox {
     pub path: String,
     pub fingerprint: String,
+    /// The servers the owner lets the categories of its IMAP accounts go to
+    /// ([`Account::keep_categories`]), each hashed: a yes the file has for another isn't theirs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
+}
+
+/// The server the account's answer lets its categories go to, as [`ConfirmedMailbox`] keeps it.
+fn categories_go_to(a: &Account) -> Option<String> {
+    a.keep_categories.as_ref().filter(|answer| answer.keep).map(|answer| digest(answer.server.as_bytes()))
 }
 
 /// The jobs that reach servers, put aside while a mailbox is unconfirmed.
@@ -58,7 +67,8 @@ pub(crate) struct Held {
 
 /// A hash of what a mailbox's accounts connect to: each account's address, kind and servers (a JMAP
 /// account's session address too, and how its secret goes; an Exchange server or Zimbra account's
-/// server; where its calendars and contacts are), sorted, so the order in the file does not
+/// server; where its calendars and contacts are; where an own identity provider's sign-in and
+/// tokens go), sorted, so the order in the file does not
 /// matter. Every host an account sends a secret to is here
 /// (`tests::every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted`). SHA-256, so that
 /// a file cannot be made to match one the owner confirmed with other servers; and no field can
@@ -112,6 +122,29 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
             })
             .unwrap_or_default()
     };
+    // (An own identity provider's sign-in, for an account that has one: the addresses its sign-in,
+    // code, verifier, client secret and refresh token go to, the client and the scopes; any change
+    // asks again, #1844 review. A Microsoft or Google sign-in's tokens go to their fixed hosts.)
+    let own = |a: &Account| {
+        a.oauth
+            .as_ref()
+            .filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom)
+            .map(|o| {
+                let used = o.effective();
+                format!(
+                    "\u{1}oauth={}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}",
+                    f(&used.issuer),
+                    f(&used.authorize),
+                    f(&used.token),
+                    f(&used.revoke),
+                    f(&used.client_id),
+                    f(&used.scopes),
+                    used.issuer_in_response,
+                    o.has_secret
+                )
+            })
+            .unwrap_or_default()
+    };
     let mut lines: Vec<String> = mailbox
         .accounts
         .iter()
@@ -126,6 +159,7 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
                     + &ews(a)
                     + &zimbra(a)
                     + &dav(a)
+                    + &own(a)
                     + &a.goa.as_ref().map(|g| format!("\u{1}goa:{}:{}", f(&g.id), f(&g.provider))).unwrap_or_default()
             )
         })
@@ -155,7 +189,7 @@ pub(crate) fn kept_path(path: &str) -> String {
 
 /// What an account connects to, in a line.
 fn line(a: &Account) -> String {
-    format!("{} ({})", a.email.chars().take(80).collect::<String>(), mailcraft_engine::cmd::account::servers_text(a))
+    format!("{} ({})", a.email.chars().take(80).collect::<String>(), mailcraft_engine::cmd::account::connects_text(a))
 }
 
 impl MailApp {
@@ -186,12 +220,24 @@ impl MailApp {
                 return;
             }
             let print = fingerprint(&self.session.mailbox);
-            if self.ui.confirmed_mailboxes.iter().any(|c| c.path == path && c.fingerprint == print) {
+            if let Some(confirmed) = self.ui.confirmed_mailboxes.iter().find(|c| c.path == path && c.fingerprint == print) {
+                // (Another file may have been put in its place: its yes to categories isn't the owner's.)
+                for a in &mut self.session.mailbox.accounts {
+                    if categories_go_to(a).is_some_and(|server| !confirmed.categories.contains(&server)) {
+                        a.keep_categories = None;
+                    }
+                }
                 return;
             }
         }
         self.unconfirmed = true;
         self.hold_services();
+        // What its file says the servers said is nobody's word: they are asked first (#2804).
+        for a in &mut self.session.mailbox.accounts {
+            a.sign_in_waits.clear();
+            // (Nor is a yes to sending the categories the owner's here.)
+            a.keep_categories = None;
+        }
     }
 
     fn hold_services(&mut self) {
@@ -246,7 +292,11 @@ impl MailApp {
             return Ok(json!({"confirmed": false}));
         }
         if let Some(path) = &self.session.path {
-            let entry = ConfirmedMailbox { path: kept_path(&path.to_string_lossy()), fingerprint: fingerprint(&self.session.mailbox) };
+            let entry = ConfirmedMailbox {
+                path: kept_path(&path.to_string_lossy()),
+                fingerprint: fingerprint(&self.session.mailbox),
+                categories: self.categories_answers(),
+            };
             self.ui.confirmed_mailboxes.retain(|c| c.path != entry.path);
             self.ui.confirmed_mailboxes.push(entry);
             let over = self.ui.confirmed_mailboxes.len().saturating_sub(MAX_CONFIRMED);
@@ -257,6 +307,21 @@ impl MailApp {
         // A Send/Receive is due now rather than at the next interval.
         self.session.driver.round.last_auto = 0.0;
         Ok(json!({"confirmed": true, "accounts": self.account_servers()}))
+    }
+
+    /// The servers the owner's answers let categories go to.
+    fn categories_answers(&self) -> Vec<String> {
+        self.session.mailbox.accounts.iter().filter_map(categories_go_to).collect()
+    }
+
+    /// The owner answered whether an account's categories go to its server: kept for this file, when
+    /// its servers were confirmed.
+    pub(crate) fn note_categories_answers(&mut self) {
+        let Some(path) = self.session.path.as_ref().map(|path| kept_path(&path.to_string_lossy())) else { return };
+        let answers = self.categories_answers();
+        if let Some(confirmed) = self.ui.confirmed_mailboxes.iter_mut().find(|c| c.path == path) {
+            confirmed.categories = answers;
+        }
     }
 
     /// What the owner is asked before the servers are confirmed.
@@ -274,7 +339,7 @@ impl MailApp {
 
     /// Whether the open mailbox is the owner's own (held back only because two accounts have one
     /// address), not one opened from a file.
-    fn opened_own_mailbox(&self) -> bool {
+    pub(crate) fn opened_own_mailbox(&self) -> bool {
         // (The one the window started with, or the file that is.)
         self.session.openings() == 0
             || self.session.path.as_ref().is_some_and(|path| self.own_mailbox.as_deref() == Some(kept_path(&path.to_string_lossy()).as_str()))
