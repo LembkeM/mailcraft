@@ -123,7 +123,7 @@ fn saving_the_window_holds_both_and_turning_it_off_drops_the_contacts_one() {
     *d.password.text_mut() = "cal".into();
     *d.contacts_password.text_mut() = "card".into();
     d.contacts_typed_for = d.password_origin();
-    assert!(d.save(&mut a), "{}", d.error);
+    assert!(d.save(&mut a, false), "{}", d.error);
     assert_eq!(a.dav_password(id, ONE).as_deref(), Some("cal"));
     assert_eq!(a.dav_password(id, CONTACTS).as_deref(), Some("card"));
     let account = a.session.mailbox.account(id).unwrap();
@@ -132,7 +132,7 @@ fn saving_the_window_holds_both_and_turning_it_off_drops_the_contacts_one() {
     let mut d = DavSettings::open(&a, id).unwrap();
     assert!(d.apart);
     d.apart = false;
-    assert!(d.save(&mut a), "{}", d.error);
+    assert!(d.save(&mut a, false), "{}", d.error);
     assert!(!a.dav_passwords.contains_key(&(id, CONTACTS.to_string())));
     assert_eq!(a.dav_password(id, ONE).as_deref(), Some("cal"));
 }
